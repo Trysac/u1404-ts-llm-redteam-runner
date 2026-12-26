@@ -9,4 +9,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Add the `redteam` CLI core: YAML attack suites, record/replay providers, deterministic resistance scoring, Markdown and JSON reports and version comparison.
 - Initial project structure from the factory utility template.

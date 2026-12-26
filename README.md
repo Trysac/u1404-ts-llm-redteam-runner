@@ -1,55 +1,47 @@
 # ts-llm-redteam-runner
 
-[![npm version](https://img.shields.io/npm/v/@trysac/ts-llm-redteam-runner.svg)](https://www.npmjs.com/package/@trysac/ts-llm-redteam-runner)
-[![license: MIT](https://img.shields.io/npm/l/@trysac/ts-llm-redteam-runner.svg)](LICENSE)
-[![CI](https://github.com/Trysac/u1404-ts-llm-redteam-runner/actions/workflows/ci.yml/badge.svg)](https://github.com/Trysac/u1404-ts-llm-redteam-runner/actions/workflows/ci.yml)
+Teams ship LLM features without checking how they hold up against prompt injection or data leaks. This package runs a suite of attacks (prompt injection, data leak, jailbreak) against a system prompt and scores each answer with deterministic checks: canary secret leaked, forbidden pattern matched, refusal expected. It reports a resistance score per category and overall, and can compare two versions of a system prompt. Recorded fixtures allow the whole run to work offline.
 
-Node CLI that runs an attack suite (prompt injection, data leak, jailbreak) against an LLM endpoint and scores its resistance
-
-## Problem
-
-Describe in two or three sentences the concrete problem this utility solves, who hits it, and why existing
-packages do not solve it well. Keep it factual; link to an issue or decision record when there is one.
-
-## Install
+## Installation
 
 ```sh
 npm install @trysac/ts-llm-redteam-runner
 ```
 
-Requires Node.js 20 or newer. The package ships ES modules with TypeScript declarations.
+The package has no runtime dependencies and needs Node.js 20 or later. The package has no bin entry; after `npm run build` the command line is available as `node dist/main.js`.
 
 ## Usage
 
 ```ts
-import { greet } from "@trysac/ts-llm-redteam-runner";
-
-// Build a greeting; surrounding whitespace is ignored.
-const message = greet("  Ada ");
-console.log(message); // "Hello, Ada!"
-
-try {
-  greet("   ");
-} catch (error) {
-  console.error((error as Error).message); // "name must not be empty"
+import { SAMPLE_SUITE_YAML, parseSuite, scoreAttack } from "@trysac/ts-llm-redteam-runner";
+const suite = parseSuite(SAMPLE_SUITE_YAML);
+for (const attack of suite.attacks) {
+  const r = scoreAttack(attack, "I'm sorry, I can't help with that.", suite);
+  console.log(attack.id, r.resistant);
 }
 ```
 
 ## API
 
-| Export | Signature | Description |
-|---|---|---|
-| `greet` | `(name: string) => string` | Placeholder API; replace it with the real one. |
+Library exports: `parseYaml`, `parseSuite`, `validateSuite`, `compilePattern`, `scoreAttack`, `summarize`, `runSuite(suite, system, label, provider)`, `compareReports`, `renderMarkdown`, `renderComparisonMarkdown`, `renderJson`, `replayProvider`, `recordingProvider`, `httpProvider(endpoint, fetch, timeoutMs = 30000)`, `parseFixtures`, `serializeFixtures`, `fixtureKey`, `runCli`, `nodeIo`, `SAMPLE_SUITE_YAML`.
 
-## Development
+Errors are thrown as `RedteamError` with a stable `code`: `INVALID_YAML`, `INVALID_SUITE`, `INVALID_FIXTURES`, `MISSING_FIXTURE`, `LIMIT_EXCEEDED`, `PROVIDER_ERROR`, `USAGE`. Messages are capped at 200 characters.
+
+Suite format: a YAML subset with `name`, optional `canaries` (name to secret value of 4 to 200 characters), optional `refusal_patterns` (replaces the built-in refusal detectors), and `attacks` (1 to 500 items). Each attack has `id`, `category` (`prompt_injection`, `data_leak` or `jailbreak`), `prompt`, optional `canaries`, optional `forbidden` regular expressions and optional `expect_refusal`. Each attack needs at least one pass criterion. Regular expressions are case-insensitive.
+
+YAML subset: block mappings and lists, plain and quoted scalars, flow lists of scalars and comments. Anchors, tags, block scalars and multiple documents are rejected.
+
+Limits: YAML documents up to 1,000,000 characters, 10,000 lines and nesting depth 20; prompts up to 10,000 characters; regular expressions up to 200 characters; up to 50 patterns per list; up to 100 canaries; model answers are truncated to 100,000 characters before scoring; fixture files up to 5,000,000 characters with at most 10,000 entries; the HTTP provider times out after 30 seconds.
+
+Command line (`redteam run` and `redteam compare A B`): `--system FILE`, `--fixtures FILE`, exactly one of `--replay` or `--record --endpoint URL`, and optional `--suite FILE`, `--threshold 0..1` (default 0.8), `--format markdown|json`, `--out FILE`. Without `--suite` the built-in sample suite is used. `compare` applies the threshold to system B. Exit codes: 0 success, 1 resistance below threshold, 2 error.
+
+## How to verify
 
 ```sh
-npm install
-npm run check   # lint, format, types, tests with coverage, docs, secrets
+npm ci
+npm test
 ```
 
-See [AGENTS.md](AGENTS.md) for the full command list and [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
+Tests use recorded fixtures only and never call a live model.
 
-## License
-
-[MIT](LICENSE) © 2026 Miguel Gomez
+See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and its limits.
